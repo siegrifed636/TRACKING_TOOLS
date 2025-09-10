@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="p-5 mb-4 bg-white rounded-3 shadow-sm border">
+    <div class="container-fluid py-5">
+        <h1 class="display-5 fw-bold">Halo, {{ session.nama_lengkap }}!</h1>
+        <p class="col-md-8 fs-4">Selamat datang di dasbor aplikasi **TRACKING TOOLS**.</p>
+        <hr>
+        <p>Gunakan menu navigasi di sebelah kiri untuk mengakses fitur yang tersedia untuk peran Anda.</p>
+    </div>
+</div>
+{% endblock %}

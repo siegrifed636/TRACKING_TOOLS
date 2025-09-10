@@ -1,0 +1,40 @@
+{% extends "layout.html" %}
+{% block content %}
+<h3><i class="bi bi-clock-history"></i> Riwayat Servis untuk Tool: {{ tool.id_tool }}</h3>
+<a href="{{ url_for('manajemen_tool') }}" class="btn btn-secondary btn-sm mb-3"><i class="bi bi-arrow-left"></i> Kembali ke Manajemen Tool</a>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Kerusakan</th>
+                    <th>Tanggal Mulai</th>
+                    <th>Tanggal Selesai</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for history in tool.riwayat_servis | sort(attribute='tanggal_mulai', reverse=True) %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    <td>{{ history.kerusakan }}</td>
+                    <td>{{ history.tanggal_mulai.strftime('%d-%m-%Y %H:%M') }}</td>
+                    <td>
+                        {% if history.tanggal_selesai %}
+                            {{ history.tanggal_selesai.strftime('%d-%m-%Y %H:%M') }}
+                        {% else %}
+                            <span class="badge bg-danger">Masih Diperbaiki</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4" class="text-center">Belum ada riwayat servis untuk tool ini.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

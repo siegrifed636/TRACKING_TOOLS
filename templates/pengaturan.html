@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% block content %}
+<h3><i class="bi bi-gear-fill"></i> Pengaturan Aplikasi</h3>
+<p>Pengaturan ini hanya bisa diubah oleh Supervisor.</p>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('pengaturan') }}">
+            <div class="mb-3">
+                <label class="form-label">Jam Kerja Mulai</label>
+                <input type="time" class="form-control" name="jam_kerja_mulai" value="{{ settings.get('jam_kerja_mulai', '') }}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Jam Kerja Selesai</label>
+                <input type="time" class="form-control" name="jam_kerja_selesai" value="{{ settings.get('jam_kerja_selesai', '') }}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Status Produksi</label>
+                <select name="status_produksi" class="form-select">
+                    <option value="Berjalan" {% if settings.get('status_produksi') == 'Berjalan' %}selected{% endif %}>Berjalan</option>
+                    <option value="Berhenti" {% if settings.get('status_produksi') == 'Berhenti' %}selected{% endif %}>Berhenti</option>
+                </select>
+                <div class="form-text">Menghentikan produksi akan mengunci beberapa fitur untuk akurasi data.</div>
+            </div>
+            <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,162 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3><i class="bi bi-wrench-adjustable-circle-fill"></i> Manajemen Tool {% if 'Leader' in session.role %}untuk Proses {{ session.role.replace('Leader ', '') }}{% endif %}</h3>
+    
+    {% if not is_supervisor %}
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#tambahToolModal">
+        <i class="bi bi-plus-circle"></i> Tambah Tool Baru
+    </button>
+    {% endif %}
+</div>
+<p>Kelola semua tool yang digunakan dalam proses Anda. Tambah, edit, atau hapus data tool di sini.</p>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <table class="table table-hover align-middle">
+            <thead class="table-dark">
+                <tr>
+                    <th>ID Tool</th>
+                    <th>Tipe Tool</th>
+                    <th>Stasiun</th>
+                    <th>Proses</th>
+                    <th>Status</th>
+                    <th class="text-center">Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tool in tools_list %}
+                <tr>
+                    <td><strong>{{ tool.id_tool }}</strong></td>
+                    <td>{{ tool.tipe_tool }}</td>
+                    <td>{{ tool.stasiun }}</td>
+                    <td>{{ tool.proses }}</td>
+                    <td>
+                        {% if tool.status == 'Aktif' %}
+                            <span class="badge bg-success">Aktif</span>
+                        {% else %}
+                            <span class="badge bg-danger">Dalam Perbaikan</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">
+                        <a href="{{ url_for('tool_history', tool_id=tool.id) }}" class="btn btn-sm btn-info" title="Riwayat Servis"><i class="bi bi-clock-history"></i></a>
+                        
+                        {% if not is_supervisor %}
+                        <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#editToolModal-{{ tool.id }}" title="Edit">
+                            <i class="bi bi-pencil-square"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#hapusToolModal-{{ tool.id }}" title="Hapus">
+                            <i class="bi bi-trash-fill"></i>
+                        </button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center">Belum ada data tool.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="tambahToolModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('tambah_tool') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title">Form Tambah Tool Baru</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">ID Tool</label>
+                        <input type="text" name="id_tool" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Tipe Tool</label>
+                        <input type="text" name="tipe_tool" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Stasiun</label>
+                        <input type="text" name="stasiun" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Jumlah Shot per Baut</label>
+                        <input type="number" name="jumlah_shot_per_baut" class="form-control" min="1" required>
+                    </div>
+                     <div class="mb-3">
+                        <label class="form-label">Max Shot (Batas Servis)</label>
+                        <input type="number" name="max_shot" class="form-control" min="1" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% for tool in tools_list %}
+    <div class="modal fade" id="editToolModal-{{ tool.id }}" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form action="{{ url_for('edit_tool', tool_id=tool.id) }}" method="POST">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Edit Tool: {{ tool.id_tool }}</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Tipe Tool</label>
+                            <input type="text" name="tipe_tool" class="form-control" value="{{ tool.tipe_tool }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Stasiun</label>
+                            <input type="text" name="stasiun" class="form-control" value="{{ tool.stasiun }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Jumlah Shot per Baut</label>
+                            <input type="number" name="jumlah_shot_per_baut" class="form-control" value="{{ tool.jumlah_shot_per_baut }}" min="1" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Max Shot (Batas Servis)</label>
+                            <input type="number" name="max_shot" class="form-control" value="{{ tool.max_shot }}" min="1" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-warning">Update Data</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="hapusToolModal-{{ tool.id }}" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                 <form action="{{ url_for('hapus_tool', tool_id=tool.id) }}" method="POST">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Konfirmasi Hapus</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Apakah Anda yakin ingin menghapus tool <strong>{{ tool.id_tool }}</strong>?</p>
+                        <p class="text-danger small">Tindakan ini tidak dapat dibatalkan.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-danger">Ya, Hapus</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+{% endfor %}
+
+{% endblock %}

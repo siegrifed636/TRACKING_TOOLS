@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+{% block content %}
+<h3><i class="bi bi-heart-pulse-fill"></i> Lab Maintenance</h3>
+<p>Daftar tool yang sedang dalam proses perbaikan.</p>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>ID Tool</th>
+                    <th>Proses</th>
+                    <th>Kerusakan</th>
+                    <th>Masuk Lab</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in maintenance_list %}
+                <tr>
+                    <td><strong>{{ item.tool.id_tool }}</strong></td>
+                    <td>{{ item.tool.proses }}</td>
+                    <td>{{ item.kerusakan }}</td>
+                    <td>{{ item.tanggal_mulai.strftime('%d-%m-%Y %H:%M') }}</td>
+                    <td>
+                        {% if not is_supervisor %}
+                        <form action="{{ url_for('selesaikan_servis', history_id=item.id) }}" method="POST">
+                            <button type="submit" class="btn btn-sm btn-success">Selesaikan Servis</button>
+                        </form>
+                        {% else %}
+                        -
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" class="text-center">Tidak ada tool yang sedang dalam perbaikan.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

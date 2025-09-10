@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% block content %}
+<h3><i class="bi bi-clock-history"></i> Riwayat & Laporan</h3>
+<p>Halaman ini berisi ringkasan aktivitas terakhir dan tautan untuk mengunduh laporan lengkap.</p>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header"><strong>Riwayat Servis Tool Terakhir</strong></div>
+            <div class="card-body">
+                </div>
+            <div class="card-footer">
+                <a href="{{ url_for('download_laporan', jenis_laporan='riwayat_servis') }}" class="btn btn-success btn-sm"><i class="bi bi-download"></i> Download Laporan Servis</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header"><strong>Riwayat Transaksi Stok Terakhir</strong></div>
+            <div class="card-body">
+                </div>
+            <div class="card-footer">
+                <a href="{{ url_for('download_laporan', jenis_laporan='riwayat_stok') }}" class="btn btn-success btn-sm"><i class="bi bi-download"></i> Download Riwayat Stok</a>
+                <a href="{{ url_for('download_laporan', jenis_laporan='stok') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-download"></i> Download Stok Saat Ini</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
