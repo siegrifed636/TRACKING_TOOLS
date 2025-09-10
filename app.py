@@ -2,14 +2,19 @@ import os
 import io
 from flask import Flask, render_template, request, redirect, url_for, flash
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import BigInteger
 from datetime import datetime, time, timedelta
 import openpyxl
+from openpyxl.chart import PieChart, Reference
+from openpyxl.styles import Font, Border, Side, Alignment, PatternFill
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_bcrypt import Bcrypt
+import pytz
+from collections import defaultdict
 
 # --- KONFIGURASI APLIKASI DAN DATABASE ---
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'kunci-rahasia-yang-lebih-aman-dan-kompleks'
+app.config['SECRET_KEY'] = 'kunci-rahasia-final-yang-sangat-aman-dan-unik'
 basedir = os.path.abspath(os.path.dirname(__file__))
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(basedir, 'database.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
@@ -19,7 +24,7 @@ login_manager = LoginManager(app)
 login_manager.login_view = 'login'
 login_manager.login_message_category = 'info'
 
-# --- MODEL DATABASE BARU ---
+# --- MODEL DATABASE ---
 @login_manager.user_loader
 def load_user(user_id):
     return User.query.get(int(user_id))
@@ -38,9 +43,9 @@ class Tool(db.Model):
     stasiun = db.Column(db.String(50), nullable=False)
     proses = db.Column(db.String(50), nullable=False)
     jumlah_shot_per_baut = db.Column(db.Integer, nullable=False, default=1)
-    max_shot = db.Column(db.Integer, nullable=False)
-    current_shot = db.Column(db.Integer, default=0)
-    status = db.Column(db.String(20), default='Aktif') # 'Aktif', 'Dalam Perbaikan'
+    max_shot = db.Column(db.BigInteger, nullable=False)
+    current_shot = db.Column(db.BigInteger, default=0)
+    status = db.Column(db.String(20), default='Aktif')
     last_update = db.Column(db.DateTime, default=datetime.utcnow)
     riwayat_servis = db.relationship('MaintenanceHistory', backref='tool', lazy=True, cascade="all, delete-orphan")
     
@@ -71,7 +76,7 @@ class RiwayatStok(db.Model):
 class MaintenanceHistory(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     kerusakan = db.Column(db.String(255), nullable=False)
-    tanggal_mulai = db.Column(db.DateTime, default=datetime.utcnow)
+    tanggal_mulai = db.Column(db.DateTime, nullable=False)
     tanggal_selesai = db.Column(db.DateTime, nullable=True)
     tool_id = db.Column(db.Integer, db.ForeignKey('tool.id'), nullable=False)
 
@@ -81,53 +86,43 @@ class AppSettings(db.Model):
     value = db.Column(db.String(255), nullable=False)
 
 # --- FUNGSI HELPER & LOGIKA INTI ---
+PROSES_LIST = ['PBS', 'TRIMMING 1', 'CHASIS 1', 'TRIMMING 2', 'CHASIS 2', 'FINAL']
+
+def get_wib_time():
+    tz_wib = pytz.timezone('Asia/Jakarta')
+    now_utc = datetime.utcnow()
+    return now_utc.replace(tzinfo=pytz.utc).astimezone(tz_wib)
+
 def get_app_status():
     settings = {s.key: s.value for s in AppSettings.query.all()}
-    now = datetime.now()
-    time_str = now.strftime('%A, %d %B %Y - %H:%M:%S')
-
-    status = "OFF TIME"
-    color = "secondary"
-
-    # Default values if not set
+    now_wib = get_wib_time()
+    time_str = now_wib.strftime('%A, %d %B %Y - %H:%M:%S WIB')
+    status = "OFF TIME"; color = "secondary"
     start_time_str = settings.get('jam_kerja_mulai', '07:30')
     end_time_str = settings.get('jam_kerja_selesai', '16:30')
     lunch_start_str = settings.get('jam_istirahat_mulai', '12:00')
-    
     try:
         start_time = datetime.strptime(start_time_str, '%H:%M').time()
         end_time = datetime.strptime(end_time_str, '%H:%M').time()
         lunch_start = datetime.strptime(lunch_start_str, '%H:%M').time()
         lunch_end = (datetime.combine(datetime.today(), lunch_start) + timedelta(minutes=40)).time()
-        
-        break1_start = time(10, 0)
-        break1_end = time(10, 5)
-        break2_start = time(15, 0)
-        break2_end = time(15, 5)
-        
-        current_time = now.time()
-
+        break1_start, break1_end = time(10, 0), time(10, 5)
+        break2_start, break2_end = time(15, 0), time(15, 5)
+        current_time = now_wib.time()
         is_work_hours = start_time <= current_time < end_time
         is_break1 = break1_start <= current_time < break1_end
         is_break2 = break2_start <= current_time < break2_end
         is_lunch = lunch_start <= current_time < lunch_end
-
-        # Supervisor override
         prod_status = settings.get('status_produksi', 'Berjalan')
         if prod_status == 'Berhenti':
             return {'status': 'PRODUCTION STOPPED', 'color': 'danger', 'time_str': time_str, 'is_on_time': False}
-
         if is_work_hours:
             if is_break1 or is_break2 or is_lunch:
-                status = "BREAK TIME"
-                color = "warning"
+                status, color = "BREAK TIME", "warning"
             else:
-                status = "ON TIME"
-                color = "success"
+                status, color = "ON TIME", "success"
     except (ValueError, TypeError):
-        status = "CONFIG ERROR"
-        color = "danger"
-
+        status, color = "CONFIG ERROR", "danger"
     return {'status': status, 'color': color, 'time_str': time_str, 'is_on_time': status == 'ON TIME'}
 
 def update_tool_shots(tool):
@@ -136,36 +131,29 @@ def update_tool_shots(tool):
         tool.last_update = datetime.utcnow()
         db.session.commit()
         return
-
     time_since_last_update = datetime.utcnow() - tool.last_update
     minutes_passed = time_since_last_update.total_seconds() / 60
-
-    if minutes_passed > 3:
+    if minutes_passed >= 3:
         num_intervals = int(minutes_passed // 3)
         shots_to_add = num_intervals * tool.jumlah_shot_per_baut
-        
         if tool.current_shot + shots_to_add > tool.max_shot:
             tool.current_shot = tool.max_shot
         else:
             tool.current_shot += shots_to_add
-            
         tool.last_update = datetime.utcnow()
         db.session.commit()
 
 @app.context_processor
-def inject_app_status():
-    return dict(app_status=get_app_status())
+def inject_global_vars():
+    return dict(app_status=get_app_status(), proses_list=PROSES_LIST)
 
-# --- RUTE AUTENTIKASI BARU ---
+# --- RUTE AUTENTIKASI ---
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    if current_user.is_authenticated:
-        return redirect(url_for('home'))
+    if current_user.is_authenticated: return redirect(url_for('home'))
     if request.method == 'POST':
-        email = request.form.get('email')
-        password = request.form.get('password')
-        user = User.query.filter_by(email=email).first()
-        if user and bcrypt.check_password_hash(user.password_hash, password):
+        user = User.query.filter_by(email=request.form.get('email')).first()
+        if user and bcrypt.check_password_hash(user.password_hash, request.form.get('password')):
             login_user(user)
             flash(f'Login berhasil! Selamat datang kembali, {user.nama_lengkap}.', 'success')
             return redirect(url_for('home'))
@@ -175,21 +163,13 @@ def login():
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
-    if current_user.is_authenticated:
-        return redirect(url_for('home'))
+    if current_user.is_authenticated: return redirect(url_for('home'))
     if request.method == 'POST':
-        nama_lengkap = request.form.get('nama_lengkap')
-        email = request.form.get('email')
-        password = request.form.get('password')
-        role = request.form.get('role')
-
-        existing_user = User.query.filter_by(email=email).first()
-        if existing_user:
-            flash('Email tersebut sudah terdaftar. Silakan gunakan email lain.', 'warning')
+        if User.query.filter_by(email=request.form.get('email')).first():
+            flash('Email tersebut sudah terdaftar.', 'warning')
             return redirect(url_for('register'))
-
-        hashed_password = bcrypt.generate_password_hash(password).decode('utf-8')
-        new_user = User(nama_lengkap=nama_lengkap, email=email, password_hash=hashed_password, role=role)
+        hashed_password = bcrypt.generate_password_hash(request.form.get('password')).decode('utf-8')
+        new_user = User(nama_lengkap=request.form.get('nama_lengkap'), email=request.form.get('email'), password_hash=hashed_password, role=request.form.get('role'))
         db.session.add(new_user)
         db.session.commit()
         flash('Akun Anda berhasil dibuat! Silakan login.', 'success')
@@ -212,30 +192,80 @@ def home():
 
 @app.route('/proses')
 @login_required
-def proses():
-    is_supervisor = current_user.role == 'Supervisor'
+def proses_redirect():
+    if 'Leader' in current_user.role:
+        proses_leader = current_user.role.replace('Leader ', '')
+        return redirect(url_for('proses', nama_proses=proses_leader))
+    return redirect(url_for('proses', nama_proses='PBS'))
+
+@app.route('/proses/<string:nama_proses>')
+@login_required
+def proses(nama_proses):
+    if 'Leader' in current_user.role and current_user.role.replace('Leader ', '') != nama_proses:
+        flash('Anda tidak memiliki akses ke proses ini.', 'danger')
+        return redirect(url_for('proses_redirect'))
+    tools_in_proses = Tool.query.filter_by(proses=nama_proses, status='Aktif').order_by(Tool.id_tool).all()
+    for tool in tools_in_proses:
+        update_tool_shots(tool)
+    return render_template('proses.html', tools_list=tools_in_proses, proses_aktif=nama_proses)
+
+@app.route('/manajemen_tool')
+@login_required
+def manajemen_tool():
     tools_list = []
-    if is_supervisor:
-        tools_list = Tool.query.filter_by(status='Aktif').order_by(Tool.proses, Tool.id_tool).all()
+    if current_user.role == 'Supervisor':
+        tools_list = Tool.query.order_by(Tool.proses, Tool.id_tool).all()
     elif 'Leader' in current_user.role:
         proses_leader = current_user.role.replace('Leader ', '')
-        tools_list = Tool.query.filter_by(proses=proses_leader, status='Aktif').order_by(Tool.id_tool).all()
-        for tool in tools_list:
-            update_tool_shots(tool)
-    return render_template('proses.html', tools_list=tools_list)
+        tools_list = Tool.query.filter_by(proses=proses_leader).order_by(Tool.id_tool).all()
+    return render_template('manajemen_tool.html', tools_list=tools_list)
 
-@app.route('/gunakan_tool/<int:tool_id>', methods=['POST'])
+@app.route('/tambah_tool', methods=['POST'])
 @login_required
-def gunakan_tool(tool_id):
+def tambah_tool():
+    if 'Leader' not in current_user.role: return redirect(url_for('home'))
+    proses_leader = current_user.role.replace('Leader ', '')
+    id_tool = request.form['id_tool']
+    if Tool.query.filter_by(id_tool=id_tool).first():
+        flash(f'ID Tool "{id_tool}" sudah ada. Gunakan ID lain.', 'danger')
+        return redirect(url_for('manajemen_tool'))
+    tool_baru = Tool(
+        id_tool=id_tool, tipe_tool=request.form['tipe_tool'], stasiun=request.form['stasiun'],
+        jumlah_shot_per_baut=int(request.form['jumlah_shot_per_baut']),
+        max_shot=int(request.form['max_shot']), proses=proses_leader )
+    db.session.add(tool_baru)
+    db.session.commit()
+    flash(f'Tool {id_tool} berhasil ditambahkan.', 'success')
+    return redirect(url_for('manajemen_tool'))
+
+@app.route('/edit_tool/<int:tool_id>', methods=['POST'])
+@login_required
+def edit_tool(tool_id):
     if 'Leader' not in current_user.role: return redirect(url_for('home'))
     tool = db.session.get(Tool, tool_id)
-    if tool:
-        tool.current_shot += tool.jumlah_shot_per_baut
-        if tool.current_shot > tool.max_shot:
-            tool.current_shot = tool.max_shot
-        db.session.commit()
-        flash(f'Shot untuk {tool.id_tool} ditambahkan.', 'success')
-    return redirect(url_for('proses'))
+    if not tool or tool.proses != current_user.role.replace('Leader ', ''):
+        flash('Akses tidak diizinkan atau tool tidak ditemukan.', 'danger')
+        return redirect(url_for('manajemen_tool'))
+    tool.tipe_tool = request.form['tipe_tool']
+    tool.stasiun = request.form['stasiun']
+    tool.jumlah_shot_per_baut = int(request.form['jumlah_shot_per_baut'])
+    tool.max_shot = int(request.form['max_shot'])
+    db.session.commit()
+    flash(f'Data tool {tool.id_tool} berhasil diperbarui.', 'success')
+    return redirect(url_for('manajemen_tool'))
+
+@app.route('/hapus_tool/<int:tool_id>', methods=['POST'])
+@login_required
+def hapus_tool(tool_id):
+    if 'Leader' not in current_user.role: return redirect(url_for('home'))
+    tool = db.session.get(Tool, tool_id)
+    if not tool or tool.proses != current_user.role.replace('Leader ', ''):
+        flash('Akses tidak diizinkan atau tool tidak ditemukan.', 'danger')
+        return redirect(url_for('manajemen_tool'))
+    db.session.delete(tool)
+    db.session.commit()
+    flash(f'Tool {tool.id_tool} berhasil dihapus.', 'info')
+    return redirect(url_for('manajemen_tool'))
 
 @app.route('/lab_maintenance')
 @login_required
@@ -258,12 +288,12 @@ def kirim_ke_lab(tool_id):
     tool = db.session.get(Tool, tool_id)
     if tool:
         tool.status = 'Dalam Perbaikan'
-        kerusakan = request.form['kerusakan']
-        new_maintenance = MaintenanceHistory(kerusakan=kerusakan, tool_id=tool.id)
+        new_maintenance = MaintenanceHistory(kerusakan=request.form['kerusakan'], tool_id=tool.id, tanggal_mulai=get_wib_time())
         db.session.add(new_maintenance)
         db.session.commit()
-        flash(f'Tool {tool.id_tool} telah dikirim ke lab maintenance.', 'warning')
-    return redirect(url_for('proses'))
+        flash(f'Tool {tool.id_tool} telah dikirim ke lab.', 'warning')
+        return redirect(url_for('proses', nama_proses=tool.proses))
+    return redirect(url_for('proses_redirect'))
 
 @app.route('/selesaikan_servis/<int:history_id>', methods=['POST'])
 @login_required
@@ -271,7 +301,7 @@ def selesaikan_servis(history_id):
     if 'Leader' not in current_user.role: return redirect(url_for('home'))
     maintenance_record = db.session.get(MaintenanceHistory, history_id)
     if maintenance_record:
-        maintenance_record.tanggal_selesai = datetime.utcnow()
+        maintenance_record.tanggal_selesai = get_wib_time()
         tool = maintenance_record.tool
         tool.status = 'Aktif'
         tool.current_shot = 0
@@ -286,75 +316,12 @@ def tool_history(tool_id):
     tool = db.session.get(Tool, tool_id)
     return render_template('tool_history.html', tool=tool)
 
-@app.route('/manajemen_tool')
-@login_required
-def manajemen_tool():
-    tools_list = []
-    if current_user.role == 'Supervisor':
-        tools_list = Tool.query.order_by(Tool.proses, Tool.id_tool).all()
-    elif 'Leader' in current_user.role:
-        proses_leader = current_user.role.replace('Leader ', '')
-        tools_list = Tool.query.filter_by(proses=proses_leader).order_by(Tool.id_tool).all()
-    return render_template('manajemen_tool.html', tools_list=tools_list)
-
-@app.route('/tambah_tool', methods=['POST'])
-@login_required
-def tambah_tool():
-    if 'Leader' not in current_user.role: return redirect(url_for('home'))
-    proses_leader = current_user.role.replace('Leader ', '')
-    id_tool = request.form['id_tool']
-    existing_tool = Tool.query.filter_by(id_tool=id_tool).first()
-    if existing_tool:
-        flash(f'ID Tool "{id_tool}" sudah ada. Gunakan ID lain.', 'danger')
-        return redirect(url_for('manajemen_tool'))
-    tool_baru = Tool(
-        id_tool=id_tool, tipe_tool=request.form['tipe_tool'], stasiun=request.form['stasiun'],
-        jumlah_shot_per_baut=int(request.form['jumlah_shot_per_baut']),
-        max_shot=int(request.form['max_shot']), proses=proses_leader )
-    db.session.add(tool_baru)
-    db.session.commit()
-    flash(f'Tool {id_tool} berhasil ditambahkan.', 'success')
-    return redirect(url_for('manajemen_tool'))
-
-@app.route('/edit_tool/<int:tool_id>', methods=['POST'])
-@login_required
-def edit_tool(tool_id):
-    if 'Leader' not in current_user.role: return redirect(url_for('home'))
-    tool = db.session.get(Tool, tool_id)
-    if not tool: return redirect(url_for('manajemen_tool'))
-    proses_leader = current_user.role.replace('Leader ', '')
-    if tool.proses != proses_leader:
-        flash('Akses tidak diizinkan.', 'danger')
-        return redirect(url_for('manajemen_tool'))
-    tool.tipe_tool = request.form['tipe_tool']
-    tool.stasiun = request.form['stasiun']
-    tool.jumlah_shot_per_baut = int(request.form['jumlah_shot_per_baut'])
-    tool.max_shot = int(request.form['max_shot'])
-    db.session.commit()
-    flash(f'Data tool {tool.id_tool} berhasil diperbarui.', 'success')
-    return redirect(url_for('manajemen_tool'))
-
-@app.route('/hapus_tool/<int:tool_id>', methods=['POST'])
-@login_required
-def hapus_tool(tool_id):
-    if 'Leader' not in current_user.role: return redirect(url_for('home'))
-    tool = db.session.get(Tool, tool_id)
-    if not tool: return redirect(url_for('manajemen_tool'))
-    proses_leader = current_user.role.replace('Leader ', '')
-    if tool.proses != proses_leader:
-        flash('Akses tidak diizinkan.', 'danger')
-        return redirect(url_for('manajemen_tool'))
-    db.session.delete(tool)
-    db.session.commit()
-    flash(f'Tool {tool.id_tool} berhasil dihapus.', 'info')
-    return redirect(url_for('manajemen_tool'))
-
 @app.route('/stok_suku_cadang')
 @login_required
 def stok_suku_cadang():
-    semua_suku_cadang = SukuCadang.query.order_by(SukuCadang.nama_barang).all()
-    semua_riwayat = RiwayatStok.query.order_by(RiwayatStok.timestamp.desc()).all()
-    return render_template('stok_suku_cadang.html', suku_cadang_list=semua_suku_cadang, riwayat_list=semua_riwayat)
+    suku_cadang_list = SukuCadang.query.order_by(SukuCadang.nama_barang).all()
+    riwayat_list = RiwayatStok.query.order_by(RiwayatStok.timestamp.desc()).all()
+    return render_template('stok_suku_cadang.html', suku_cadang_list=suku_cadang_list, riwayat_list=riwayat_list)
 
 @app.route('/tambah_stok', methods=['POST'])
 @login_required
@@ -391,11 +358,8 @@ def ambil_stok():
         flash('Jumlah harus angka positif.', 'danger')
         return redirect(url_for('stok_suku_cadang'))
     barang = db.session.get(SukuCadang, int(id_barang))
-    if not barang:
-        flash('Barang tidak ditemukan.', 'danger')
-        return redirect(url_for('stok_suku_cadang'))
-    if barang.jumlah < jumlah_ambil:
-        flash(f'Stok {barang.nama_barang} tidak mencukupi (tersisa {barang.jumlah}).', 'warning')
+    if not barang or barang.jumlah < jumlah_ambil:
+        flash(f'Stok tidak mencukupi atau barang tidak ditemukan.', 'warning')
         return redirect(url_for('stok_suku_cadang'))
     barang.jumlah -= jumlah_ambil
     riwayat = RiwayatStok(tipe_transaksi='AMBIL', jumlah=jumlah_ambil, nama_pengambil=current_user.nama_lengkap, suku_cadang=barang, tujuan=tujuan)
@@ -423,57 +387,69 @@ def pengaturan():
     settings = {s.key: s.value for s in AppSettings.query.all()}
     return render_template('pengaturan.html', settings=settings)
 
-@app.route('/download_laporan/<string:jenis_laporan>')
-@login_required
-def download_laporan(jenis_laporan):
-    if current_user.role != 'Supervisor': return redirect(url_for('home'))
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    if jenis_laporan == 'stok':
-        ws.title = "Laporan Stok Suku Cadang"
-        headers = ["ID", "Nama Barang", "Jumlah Tersedia"]
-        ws.append(headers)
-        for barang in SukuCadang.query.all():
-            ws.append([barang.id, barang.nama_barang, barang.jumlah])
-    elif jenis_laporan == 'riwayat_stok':
-        ws.title = "Riwayat Transaksi Stok"
-        headers = ["Waktu", "Tipe", "Barang", "Jumlah", "Pengambil", "Tujuan"]
-        ws.append(headers)
-        for riwayat in RiwayatStok.query.order_by(RiwayatStok.timestamp.desc()).all():
-            ws.append([riwayat.timestamp.strftime('%Y-%m-%d %H:%M:%S'), riwayat.tipe_transaksi, riwayat.suku_cadang.nama_barang, riwayat.jumlah, riwayat.nama_pengambil, riwayat.tujuan or '-'])
-    elif jenis_laporan == 'riwayat_servis':
-        ws.title = "Riwayat Servis Tool"
-        headers = ["ID Tool", "Tipe Tool", "Proses", "Kerusakan", "Mulai Servis", "Selesai Servis"]
-        ws.append(headers)
-        for history in MaintenanceHistory.query.order_by(MaintenanceHistory.tanggal_mulai.desc()).all():
-            ws.append([
-                history.tool.id_tool, history.tool.tipe_tool, history.tool.proses,
-                history.kerusakan, history.tanggal_mulai.strftime('%Y-%m-%d %H:%M:%S'),
-                history.tanggal_selesai.strftime('%Y-%m-%d %H:%M:%S') if history.tanggal_selesai else 'Masih diperbaiki'
-            ])
-    output = io.BytesIO()
-    wb.save(output)
-    output.seek(0)
-    return send_file(output, as_attachment=True, download_name=f'laporan_{jenis_laporan}.xlsx', mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-
 @app.route('/history')
 @login_required
 def history():
-    if current_user.role != 'Supervisor':
-        flash('Hanya Supervisor yang dapat mengakses halaman ini.', 'danger')
-        return redirect(url_for('home'))
-    
+    if current_user.role != 'Supervisor': return redirect(url_for('home'))
+    proses_filter = request.args.get('proses', '')
+    query = Tool.query
+    if proses_filter:
+        query = query.filter(Tool.proses == proses_filter)
+    tools = query.order_by(Tool.proses).all()
+    status_counts = {'GOOD': 0, 'DECENT': 0, 'WARNING': 0, 'CRITICAL': 0, 'UNKNOWN': 0}
+    for tool in tools:
+        status_counts[tool.performance_status['status']] += 1
+    chart_data = {"labels": list(status_counts.keys()), "data": list(status_counts.values())}
+    return render_template('history.html', tools=tools, chart_data=chart_data, filters={'proses': proses_filter})
+
+def apply_styles_and_widths(ws, col_widths):
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="4F81BD", end_color="4F81BD", fill_type="solid")
+    thin_border = Border(left=Side(style='thin'), right=Side(style='thin'), top=Side(style='thin'), bottom=Side(style='thin'))
+    for i, width in enumerate(col_widths, 1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = width
+    for row in ws.iter_rows():
+        for cell in row:
+            cell.border = thin_border
+            if cell.row == 1:
+                cell.font = header_font; cell.fill = header_fill; cell.alignment = Alignment(horizontal='center')
+
+@app.route('/download_laporan/riwayat_servis')
+@login_required
+def download_laporan_servis():
+    if current_user.role != 'Supervisor': return redirect(url_for('home'))
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Riwayat Servis Tool"
+    headers = ["ID Tool", "Tipe Tool", "Proses", "Kerusakan", "Mulai Servis", "Selesai Servis"]
+    ws.append(headers)
     tools = Tool.query.all()
     status_counts = {'GOOD': 0, 'DECENT': 0, 'WARNING': 0, 'CRITICAL': 0, 'UNKNOWN': 0}
     for tool in tools:
         status_counts[tool.performance_status['status']] += 1
-    
-    chart_data = {
-        "labels": list(status_counts.keys()),
-        "data": list(status_counts.values())
-    }
-    return render_template('history.html', tools=tools, chart_data=chart_data)
-
+    for history in MaintenanceHistory.query.order_by(MaintenanceHistory.tanggal_mulai.desc()).all():
+        start_date = pytz.utc.localize(history.tanggal_mulai).astimezone(pytz.timezone('Asia/Jakarta'))
+        end_date_str = pytz.utc.localize(history.tanggal_selesai).astimezone(pytz.timezone('Asia/Jakarta')).strftime('%Y-%m-%d %H:%M') if history.tanggal_selesai else 'Masih diperbaiki'
+        ws.append([
+            history.tool.id_tool, history.tool.tipe_tool, history.tool.proses,
+            history.kerusakan, start_date.strftime('%Y-%m-%d %H:%M'), end_date_str
+        ])
+    apply_styles_and_widths(ws, [20, 25, 15, 40, 20, 20])
+    chart_sheet = wb.create_sheet(title="Grafik Performa")
+    chart_data = [ ['Status', 'Jumlah'] ] + list(status_counts.items())
+    for row in chart_data:
+        chart_sheet.append(row)
+    pie = PieChart()
+    labels = Reference(chart_sheet, min_col=1, min_row=2, max_row=len(chart_data))
+    data = Reference(chart_sheet, min_col=2, min_row=1, max_row=len(chart_data))
+    pie.add_data(data, titles_from_data=True)
+    pie.set_categories(labels)
+    pie.title = "Performa Tool Keseluruhan"
+    chart_sheet.add_chart(pie, "E1")
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    return send_file(output, as_attachment=True, download_name='laporan_riwayat_servis.xlsx')
 
 if __name__ == '__main__':
     with app.app_context():

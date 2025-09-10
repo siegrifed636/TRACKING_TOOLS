@@ -1,71 +1,71 @@
 {% extends "layout.html" %}
+
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h3><i class="bi bi-diagram-3-fill"></i> Proses Berjalan</h3>
+    <h3><i class="bi bi-diagram-3-fill"></i> Proses Berjalan: {{ proses_aktif }}</h3>
 </div>
 
-<div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-    {% for tool in tools_list %}
-    <div class="col">
-        <div class="card h-100 shadow-sm border-2 border-{{ tool.performance_status.color }}">
-            <div class="card-body d-flex flex-column">
-                <div class="d-flex justify-content-between">
-                    <h5 class="card-title">{{ tool.id_tool }}</h5>
-                    <span class="badge bg-{{ tool.performance_status.color }}">{{ tool.performance_status.status }}</span>
-                </div>
-
-                <h6 class="card-subtitle mb-2 text-muted">{{ tool.tipe_tool }} - Stasiun {{ tool.stasiun }}</h6>
-                {% if current_user.role == 'Supervisor' %}<span class="badge bg-secondary mb-2">{{ tool.proses }}</span>{% endif %}
-                
-                <div class="my-3">
-                    <small>Shot Count: {{ tool.current_shot | int }} / {{ tool.max_shot | int }}</small>
-                    {% set percentage = (tool.current_shot / tool.max_shot * 100) | int %}
-                    <div class="progress" role="progressbar" aria-valuenow="{{ percentage }}" aria-valuemin="0" aria-valuemax="100">
-                      <div class="progress-bar progress-bar-striped bg-{{ tool.performance_status.color }}" 
-                        style="width: {{ percentage }}%">{{ percentage }}%</div>
-                    </div>
-                </div>
-
-                {% if 'Leader' in current_user.role %}
-                <div class="d-grid gap-2 mt-auto">
-                    {% if app_status.is_on_time %}
-                        <form action="{{ url_for('gunakan_tool', tool_id=tool.id) }}" method="POST" class="d-grid">
-                            <button type="submit" class="btn btn-success"><i class="bi bi-hammer"></i> Gunakan Tool</button>
-                        </form>
-                        <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#servisModal-{{ tool.id }}">
-                            <i class="bi bi-send-exclamation"></i> Kirim ke Servis
-                        </button>
-                    {% else %}
-                        <button type="button" class="btn btn-secondary" disabled><i class="bi bi-clock-fill"></i> Luar Jam Kerja</button>
-                        <button type="button" class="btn btn-secondary" disabled><i class="bi bi-send-exclamation"></i> Kirim ke Servis</button>
+<div class="card shadow-sm">
+    <div class="card-body">
+        <table class="table table-hover align-middle">
+            <thead class="table-dark">
+                <tr>
+                    <th>ID Tool</th>
+                    <th>Tipe Tool</th>
+                    <th>Status</th>
+                    <th>Shot Terpakai</th>
+                    <th>Sisa Shot</th>
+                    <th>Kondisi</th>
+                    {% if 'Leader' in current_user.role %}<th>Aksi</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for tool in tools_list %}
+                <tr>
+                    <td><strong>{{ tool.id_tool }}</strong></td>
+                    <td>{{ tool.tipe_tool }}</td>
+                    <td><span class="badge bg-{{ tool.performance_status.color }}">{{ tool.performance_status.status }}</span></td>
+                    <td>{{ tool.current_shot | int }}</td>
+                    <td>{{ (tool.max_shot - tool.current_shot) | int }}</td>
+                    <td>
+                        {% set percentage = (tool.current_shot / tool.max_shot * 100) | int %}
+                        <div class="progress" role="progressbar" title="{{ percentage }}%"><div class="progress-bar bg-{{ tool.performance_status.color }}" style="width: {{ percentage }}%"></div></div>
+                    </td>
+                    {% if 'Leader' in current_user.role %}
+                    <td>
+                        {% if app_status.is_on_time %}
+                            <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#servisModal-{{ tool.id }}" title="Kirim ke Servis"><i class="bi bi-send-exclamation"></i></button>
+                        {% else %}
+                             <button class="btn btn-sm btn-secondary" disabled title="Luar Jam Kerja"><i class="bi bi-clock-fill"></i></button>
+                        {% endif %}
+                    </td>
                     {% endif %}
-                </div>
-                {% endif %}
-            </div>
-        </div>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="text-center">Belum ada tool aktif untuk proses ini.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-
-    <div class="modal fade" id="servisModal-{{ tool.id }}" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <form action="{{ url_for('kirim_ke_lab', tool_id=tool.id) }}" method="POST">
-                    <div class="modal-header"><h5 class="modal-title">Kirim {{ tool.id_tool }} ke Lab</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-                    <div class="modal-body">
-                        <p>Harap masukkan jenis kerusakan atau alasan servis:</p>
-                        <textarea name="kerusakan" class="form-control" rows="3" required></textarea>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                        <button type="submit" class="btn btn-warning">Kirim</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-    {% else %}
-    <div class="col-12">
-        <div class="alert alert-info">Tidak ada tool yang aktif di proses ini.</div>
-    </div>
-    {% endfor %}
 </div>
+
+{% for tool in tools_list %}
+<div class="modal fade" id="servisModal-{{ tool.id }}" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('kirim_ke_lab', tool_id=tool.id) }}" method="POST">
+                <div class="modal-header"><h5 class="modal-title">Kirim {{ tool.id_tool }} ke Lab</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <p>Harap masukkan jenis kerusakan atau alasan servis:</p>
+                    <textarea name="kerusakan" class="form-control" rows="3" required></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-warning">Kirim</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
 {% endblock %}
