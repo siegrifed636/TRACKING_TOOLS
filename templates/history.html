@@ -1,29 +1,90 @@
 {% extends "layout.html" %}
 {% block content %}
-<h3><i class="bi bi-clock-history"></i> Riwayat & Laporan</h3>
-<p>Halaman ini berisi ringkasan aktivitas terakhir dan tautan untuk mengunduh laporan lengkap.</p>
+<h3><i class="bi bi-clock-history"></i> History & Laporan</h3>
+<p>Halaman ini berisi ringkasan performa tool secara keseluruhan dan tautan untuk mengunduh laporan.</p>
 
 <div class="row">
-    <div class="col-md-6">
+    <div class="col-md-5">
         <div class="card shadow-sm mb-4">
-            <div class="card-header"><strong>Riwayat Servis Tool Terakhir</strong></div>
+            <div class="card-header"><strong>Performa Tool Keseluruhan</strong></div>
             <div class="card-body">
-                </div>
-            <div class="card-footer">
-                <a href="{{ url_for('download_laporan', jenis_laporan='riwayat_servis') }}" class="btn btn-success btn-sm"><i class="bi bi-download"></i> Download Laporan Servis</a>
+                <canvas id="performancePieChart"></canvas>
             </div>
         </div>
-    </div>
-    <div class="col-md-6">
         <div class="card shadow-sm mb-4">
-            <div class="card-header"><strong>Riwayat Transaksi Stok Terakhir</strong></div>
+            <div class="card-header"><strong>Download Laporan Excel</strong></div>
+            <ul class="list-group list-group-flush">
+                <li class="list-group-item"><a href="{{ url_for('download_laporan', jenis_laporan='riwayat_servis') }}">Download Laporan Riwayat Servis</a></li>
+                <li class="list-group-item"><a href="{{ url_for('download_laporan', jenis_laporan='riwayat_stok') }}">Download Laporan Riwayat Stok</a></li>
+                <li class="list-group-item"><a href="{{ url_for('download_laporan', jenis_laporan='stok') }}">Download Laporan Stok Saat Ini</a></li>
+            </ul>
+        </div>
+    </div>
+    <div class="col-md-7">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header"><strong>Daftar Semua Tool</strong></div>
             <div class="card-body">
-                </div>
-            <div class="card-footer">
-                <a href="{{ url_for('download_laporan', jenis_laporan='riwayat_stok') }}" class="btn btn-success btn-sm"><i class="bi bi-download"></i> Download Riwayat Stok</a>
-                <a href="{{ url_for('download_laporan', jenis_laporan='stok') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-download"></i> Download Stok Saat Ini</a>
+                <table class="table table-sm table-hover">
+                    <thead><tr><th>ID Tool</th><th>Proses</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for tool in tools | sort(attribute='performance_status.status') %}
+                        <tr>
+                            <td>{{ tool.id_tool }}</td>
+                            <td>{{ tool.proses }}</td>
+                            <td><span class="badge bg-{{ tool.performance_status.color }}">{{ tool.performance_status.status }}</span></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-center">Tidak ada tool.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const ctx = document.getElementById('performancePieChart').getContext('2d');
+        const chartData = JSON.parse('{{ chart_data | tojson | safe }}');
+
+        new Chart(ctx, {
+            type: 'pie',
+            data: {
+                labels: chartData.labels,
+                datasets: [{
+                    label: 'Jumlah Tool',
+                    data: chartData.data,
+                    backgroundColor: [
+                        'rgba(25, 135, 84, 0.7)',  // GOOD - Green
+                        'rgba(13, 202, 240, 0.7)',   // DECENT - Blue
+                        'rgba(255, 193, 7, 0.7)',   // WARNING - Yellow
+                        'rgba(220, 53, 69, 0.7)',   // CRITICAL - Red
+                        'rgba(108, 117, 125, 0.7)'  // UNKNOWN - Grey
+                    ],
+                    borderColor: [
+                        'rgba(25, 135, 84, 1)',
+                        'rgba(13, 202, 240, 1)',
+                        'rgba(255, 193, 7, 1)',
+                        'rgba(220, 53, 69, 1)',
+                        'rgba(108, 117, 125, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                    },
+                    title: {
+                        display: false,
+                        text: 'Distribusi Performa Tool'
+                    }
+                }
+            }
+        });
+    });
+</script>
 {% endblock %}

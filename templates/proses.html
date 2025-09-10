@@ -7,29 +7,38 @@
 <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
     {% for tool in tools_list %}
     <div class="col">
-        <div class="card h-100 shadow-sm {% if (tool.current_shot / tool.max_shot * 100) > 85 %}border-danger border-2{% endif %}">
-            <div class="card-body">
-                <h5 class="card-title">{{ tool.id_tool }} {% if is_supervisor %}<span class="badge bg-secondary">{{ tool.proses }}</span>{% endif %}</h5>
+        <div class="card h-100 shadow-sm border-2 border-{{ tool.performance_status.color }}">
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex justify-content-between">
+                    <h5 class="card-title">{{ tool.id_tool }}</h5>
+                    <span class="badge bg-{{ tool.performance_status.color }}">{{ tool.performance_status.status }}</span>
+                </div>
+
                 <h6 class="card-subtitle mb-2 text-muted">{{ tool.tipe_tool }} - Stasiun {{ tool.stasiun }}</h6>
+                {% if current_user.role == 'Supervisor' %}<span class="badge bg-secondary mb-2">{{ tool.proses }}</span>{% endif %}
                 
                 <div class="my-3">
-                    <small>Shot Count: {{ tool.current_shot }} / {{ tool.max_shot }}</small>
+                    <small>Shot Count: {{ tool.current_shot | int }} / {{ tool.max_shot | int }}</small>
                     {% set percentage = (tool.current_shot / tool.max_shot * 100) | int %}
                     <div class="progress" role="progressbar" aria-valuenow="{{ percentage }}" aria-valuemin="0" aria-valuemax="100">
-                      <div class="progress-bar 
-                        {% if percentage > 85 %}bg-danger{% elif percentage > 60 %}bg-warning{% else %}bg-success{% endif %}" 
+                      <div class="progress-bar progress-bar-striped bg-{{ tool.performance_status.color }}" 
                         style="width: {{ percentage }}%">{{ percentage }}%</div>
                     </div>
                 </div>
 
-                {% if not is_supervisor %}
-                <div class="d-grid gap-2">
-                    <form action="{{ url_for('gunakan_tool', tool_id=tool.id) }}" method="POST" class="d-grid">
-                        <button type="submit" class="btn btn-success"><i class="bi bi-hammer"></i> Gunakan Tool</button>
-                    </form>
-                    <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#servisModal-{{ tool.id }}">
-                        <i class="bi bi-send-exclamation"></i> Kirim ke Servis
-                    </button>
+                {% if 'Leader' in current_user.role %}
+                <div class="d-grid gap-2 mt-auto">
+                    {% if app_status.is_on_time %}
+                        <form action="{{ url_for('gunakan_tool', tool_id=tool.id) }}" method="POST" class="d-grid">
+                            <button type="submit" class="btn btn-success"><i class="bi bi-hammer"></i> Gunakan Tool</button>
+                        </form>
+                        <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#servisModal-{{ tool.id }}">
+                            <i class="bi bi-send-exclamation"></i> Kirim ke Servis
+                        </button>
+                    {% else %}
+                        <button type="button" class="btn btn-secondary" disabled><i class="bi bi-clock-fill"></i> Luar Jam Kerja</button>
+                        <button type="button" class="btn btn-secondary" disabled><i class="bi bi-send-exclamation"></i> Kirim ke Servis</button>
+                    {% endif %}
                 </div>
                 {% endif %}
             </div>
@@ -40,10 +49,7 @@
         <div class="modal-dialog">
             <div class="modal-content">
                 <form action="{{ url_for('kirim_ke_lab', tool_id=tool.id) }}" method="POST">
-                    <div class="modal-header">
-                        <h5 class="modal-title">Kirim {{ tool.id_tool }} ke Lab</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                    </div>
+                    <div class="modal-header"><h5 class="modal-title">Kirim {{ tool.id_tool }} ke Lab</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
                     <div class="modal-body">
                         <p>Harap masukkan jenis kerusakan atau alasan servis:</p>
                         <textarea name="kerusakan" class="form-control" rows="3" required></textarea>

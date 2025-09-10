@@ -6,17 +6,14 @@
 
 <div class="row mt-4">
     <div class="col-md-4">
-        {% if not is_supervisor %}
+        {% if current_user.role == 'Staf Gudang' %}
             <div class="card shadow-sm mb-4">
-                <div class="card-header">
-                    <strong>Tambah Stok Suku Cadang</strong>
-                </div>
+                <div class="card-header"><strong>Tambah Stok</strong></div>
                 <div class="card-body">
                     <form action="{{ url_for('tambah_stok') }}" method="POST">
                         <div class="mb-3">
                             <label for="nama_barang" class="form-label">Nama Barang</label>
-                            <input type="text" class="form-control" name="nama_barang" placeholder="Contoh: Baut M6" required>
-                            <div class="form-text">Jika nama barang sudah ada, jumlah akan ditambahkan.</div>
+                            <input type="text" class="form-control" name="nama_barang" required>
                         </div>
                         <div class="mb-3">
                             <label for="jumlah" class="form-label">Jumlah</label>
@@ -28,69 +25,58 @@
             </div>
 
             <div class="card shadow-sm">
-                <div class="card-header">
-                    <strong>Ambil Stok Suku Cadang</strong>
-                </div>
+                <div class="card-header"><strong>Ambil Stok</strong></div>
                 <div class="card-body">
                     {% if suku_cadang_list %}
                     <form action="{{ url_for('ambil_stok') }}" method="POST">
                         <div class="mb-3">
-                            <label for="id_barang" class="form-label">Pilih Barang</label>
+                            <label class="form-label">Pilih Barang</label>
                             <select name="id_barang" class="form-select" required>
-                                <option value="" disabled selected>-- Pilih Suku Cadang --</option>
-                                {% for barang in suku_cadang_list %}
-                                <option value="{{ barang.id }}">{{ barang.nama_barang }} (Stok: {{ barang.jumlah }})</option>
-                                {% endfor %}
+                                {% for barang in suku_cadang_list %}<option value="{{ barang.id }}">{{ barang.nama_barang }} (Stok: {{ barang.jumlah }})</option>{% endfor %}
                             </select>
                         </div>
                         <div class="mb-3">
-                            <label for="jumlah" class="form-label">Jumlah Ambil</label>
+                            <label class="form-label">Jumlah Ambil</label>
                             <input type="number" class="form-control" name="jumlah" min="1" required>
                         </div>
                         <div class="mb-3">
-                            <label for="nama_pengambil" class="form-label">Nama Pengambil</label>
-                            <input type="text" class="form-control" name="nama_pengambil" required>
+                             <label class="form-label">Tujuan Pengambilan</label>
+                            <select name="tujuan" class="form-select" required>
+                                <option value="PBS">PBS</option>
+                                <option value="TRIMMING 1">TRIMMING 1</option>
+                                <option value="CHASIS 1">CHASIS 1</option>
+                                <option value="TRIMMING 2">TRIMMING 2</option>
+                                <option value="CHASIS 2">CHASIS 2</option>
+                                <option value="FINAL">FINAL</option>
+                                <option value="Lainnya">Lainnya</option>
+                            </select>
                         </div>
                         <button type="submit" class="btn btn-success w-100"><i class="bi bi-arrow-down-circle"></i> Ambil</button>
                     </form>
                     {% else %}
-                    <p class="text-muted">Belum ada suku cadang. Silakan tambahkan stok terlebih dahulu.</p>
+                    <p class="text-muted">Belum ada stok.</p>
                     {% endif %}
                 </div>
             </div>
         {% else %}
             <div class="alert alert-info">
                 <h4 class="alert-heading">Mode Tampilan</h4>
-                <p>Anda login sebagai Supervisor. Anda hanya dapat melihat data stok dan riwayat tanpa bisa mengubahnya.</p>
+                <p>Hanya Staf Gudang yang dapat mengubah data stok. Peran lain hanya dapat melihat.</p>
             </div>
         {% endif %}
     </div>
 
     <div class="col-md-8">
         <div class="card shadow-sm mb-4">
-            <div class="card-header">
-                <strong>Daftar Stok Saat Ini</strong>
-            </div>
+            <div class="card-header"><strong>Daftar Stok Saat Ini</strong></div>
             <div class="card-body">
                 <table class="table table-striped table-hover">
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>Nama Barang</th>
-                            <th>Jumlah Tersedia</th>
-                        </tr>
-                    </thead>
+                    <thead><tr><th>#</th><th>Nama Barang</th><th>Jumlah Tersedia</th></tr></thead>
                     <tbody>
                         {% for barang in suku_cadang_list %}
-                        <tr>
-                            <td>{{ loop.index }}</td>
-                            <td>{{ barang.nama_barang }}</td>
-                            <td><strong>{{ barang.jumlah }}</strong></td>
-                        </tr>
+                        <tr><td>{{ loop.index }}</td><td>{{ barang.nama_barang }}</td><td><strong>{{ barang.jumlah }}</strong></td></tr>
                         {% else %}
-                        <tr>
-                            <td colspan="3" class="text-center">Belum ada data suku cadang.</td>
-                        </tr>
+                        <tr><td colspan="3" class="text-center">Belum ada data suku cadang.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -98,39 +84,25 @@
         </div>
         
         <div class="card shadow-sm">
-            <div class="card-header">
-                <strong>Riwayat Transaksi Terakhir</strong>
-            </div>
+            <div class="card-header"><strong>Riwayat Transaksi Terakhir</strong></div>
             <div class="card-body">
                  <table class="table table-sm">
-                    <thead>
-                        <tr>
-                            <th>Waktu</th>
-                            <th>Transaksi</th>
-                            <th>Barang</th>
-                            <th>Jumlah</th>
-                            <th>Pengambil</th>
-                        </tr>
-                    </thead>
+                    <thead><tr><th>Waktu</th><th>Transaksi</th><th>Barang</th><th>Jumlah</th><th>Oleh</th><th>Tujuan</th></tr></thead>
                     <tbody>
                         {% for riwayat in riwayat_list %}
                         <tr>
-                            <td>{{ riwayat.timestamp.strftime('%d-%m-%Y %H:%M') }}</td>
+                            <td>{{ riwayat.timestamp.strftime('%d-%m-%y %H:%M') }}</td>
                             <td>
-                                {% if riwayat.tipe_transaksi == 'TAMBAH' %}
-                                    <span class="badge bg-primary">TAMBAH</span>
-                                {% else %}
-                                    <span class="badge bg-success">AMBIL</span>
-                                {% endif %}
+                                {% if riwayat.tipe_transaksi == 'TAMBAH' %}<span class="badge bg-primary">TAMBAH</span>
+                                {% else %}<span class="badge bg-success">AMBIL</span>{% endif %}
                             </td>
                             <td>{{ riwayat.suku_cadang.nama_barang }}</td>
                             <td>{{ riwayat.jumlah }}</td>
-                            <td>{{ riwayat.nama_pengambil if riwayat.nama_pengambil else '-' }}</td>
+                            <td>{{ riwayat.nama_pengambil }}</td>
+                            <td>{{ riwayat.tujuan or '-' }}</td>
                         </tr>
                         {% else %}
-                        <tr>
-                            <td colspan="5" class="text-center">Belum ada riwayat transaksi.</td>
-                        </tr>
+                        <tr><td colspan="6" class="text-center">Belum ada riwayat transaksi.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
