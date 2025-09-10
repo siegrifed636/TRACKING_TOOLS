@@ -5,7 +5,7 @@
 
 <div class="card shadow-sm mb-4">
     <div class="card-body">
-        <form method="GET" action="{{ url_for('history') }}">
+        <form method="GET" action="{{ url_for('history') }}" id="filterForm">
             <div class="row g-3 align-items-end">
                 <div class="col-md-8">
                     <label for="proses" class="form-label">Filter berdasarkan Proses</label>
@@ -30,7 +30,9 @@
         <div class="card shadow-sm mb-4">
             <div class="card-header"><strong>Download Laporan Excel</strong></div>
             <div class="list-group list-group-flush">
-                <a href="{{ url_for('download_laporan_servis') }}" class="list-group-item list-group-item-action">Download Laporan Riwayat Servis</a>
+                <a href="{{ url_for('download_laporan', jenis_laporan='status_tool') }}?proses={{ filters.proses }}" class="list-group-item list-group-item-action">Download Laporan Status Tool</a>
+                <a href="{{ url_for('download_laporan', jenis_laporan='riwayat_stok') }}?proses={{ filters.proses }}" class="list-group-item list-group-item-action">Download Laporan Riwayat Stok</a>
+                <a href="{{ url_for('download_laporan_servis') }}" class="list-group-item list-group-item-action">Download Laporan Riwayat Servis (Semua)</a>
             </div>
         </div>
     </div>

@@ -69,7 +69,7 @@ class RiwayatStok(db.Model):
     tipe_transaksi = db.Column(db.String(10), nullable=False)
     jumlah = db.Column(db.Integer, nullable=False)
     nama_pengambil = db.Column(db.String(100), nullable=True)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    timestamp = db.Column(db.DateTime, nullable=False)
     suku_cadang_id = db.Column(db.Integer, db.ForeignKey('suku_cadang.id'), nullable=False)
     tujuan = db.Column(db.String(100), nullable=True)
 
@@ -339,7 +339,7 @@ def tambah_stok():
     else:
         barang = SukuCadang(nama_barang=nama_barang, jumlah=jumlah)
         db.session.add(barang)
-    riwayat = RiwayatStok(tipe_transaksi='TAMBAH', jumlah=jumlah, suku_cadang=barang, nama_pengambil=current_user.nama_lengkap)
+    riwayat = RiwayatStok(tipe_transaksi='TAMBAH', jumlah=jumlah, suku_cadang=barang, nama_pengambil=current_user.nama_lengkap, timestamp=get_wib_time())
     db.session.add(riwayat)
     db.session.commit()
     flash(f'Berhasil menambahkan {jumlah} {nama_barang}.', 'success')
@@ -362,7 +362,7 @@ def ambil_stok():
         flash(f'Stok tidak mencukupi atau barang tidak ditemukan.', 'warning')
         return redirect(url_for('stok_suku_cadang'))
     barang.jumlah -= jumlah_ambil
-    riwayat = RiwayatStok(tipe_transaksi='AMBIL', jumlah=jumlah_ambil, nama_pengambil=current_user.nama_lengkap, suku_cadang=barang, tujuan=tujuan)
+    riwayat = RiwayatStok(tipe_transaksi='AMBIL', jumlah=jumlah_ambil, nama_pengambil=current_user.nama_lengkap, suku_cadang=barang, tujuan=tujuan, timestamp=get_wib_time())
     db.session.add(riwayat)
     db.session.commit()
     flash(f'Berhasil mengambil {jumlah_ambil} {barang.nama_barang}.', 'success')
@@ -412,44 +412,56 @@ def apply_styles_and_widths(ws, col_widths):
         for cell in row:
             cell.border = thin_border
             if cell.row == 1:
-                cell.font = header_font; cell.fill = header_fill; cell.alignment = Alignment(horizontal='center')
+                cell.font = header_font; cell.fill = header_fill; cell.alignment = Alignment(horizontal='center', vertical='center')
 
-@app.route('/download_laporan/riwayat_servis')
+@app.route('/download_laporan/<string:jenis_laporan>')
 @login_required
-def download_laporan_servis():
+def download_laporan(jenis_laporan):
     if current_user.role != 'Supervisor': return redirect(url_for('home'))
+    
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = "Riwayat Servis Tool"
-    headers = ["ID Tool", "Tipe Tool", "Proses", "Kerusakan", "Mulai Servis", "Selesai Servis"]
-    ws.append(headers)
-    tools = Tool.query.all()
-    status_counts = {'GOOD': 0, 'DECENT': 0, 'WARNING': 0, 'CRITICAL': 0, 'UNKNOWN': 0}
-    for tool in tools:
-        status_counts[tool.performance_status['status']] += 1
-    for history in MaintenanceHistory.query.order_by(MaintenanceHistory.tanggal_mulai.desc()).all():
-        start_date = pytz.utc.localize(history.tanggal_mulai).astimezone(pytz.timezone('Asia/Jakarta'))
-        end_date_str = pytz.utc.localize(history.tanggal_selesai).astimezone(pytz.timezone('Asia/Jakarta')).strftime('%Y-%m-%d %H:%M') if history.tanggal_selesai else 'Masih diperbaiki'
-        ws.append([
-            history.tool.id_tool, history.tool.tipe_tool, history.tool.proses,
-            history.kerusakan, start_date.strftime('%Y-%m-%d %H:%M'), end_date_str
-        ])
-    apply_styles_and_widths(ws, [20, 25, 15, 40, 20, 20])
-    chart_sheet = wb.create_sheet(title="Grafik Performa")
-    chart_data = [ ['Status', 'Jumlah'] ] + list(status_counts.items())
-    for row in chart_data:
-        chart_sheet.append(row)
-    pie = PieChart()
-    labels = Reference(chart_sheet, min_col=1, min_row=2, max_row=len(chart_data))
-    data = Reference(chart_sheet, min_col=2, min_row=1, max_row=len(chart_data))
-    pie.add_data(data, titles_from_data=True)
-    pie.set_categories(labels)
-    pie.title = "Performa Tool Keseluruhan"
-    chart_sheet.add_chart(pie, "E1")
+    
+    proses_filter = request.args.get('proses', '')
+
+    if jenis_laporan == 'status_tool':
+        ws.title = "Laporan Status Tool"
+        headers = ["ID Tool", "Tipe Tool", "Proses", "Status Performa", "Shot Terpakai", "Max Shot", "Sisa Shot"]
+        ws.append(headers)
+        
+        query = Tool.query
+        if proses_filter:
+            query = query.filter(Tool.proses == proses_filter)
+        tools = query.all()
+        
+        for tool in tools:
+            ws.append([
+                tool.id_tool, tool.tipe_tool, tool.proses, tool.performance_status['status'],
+                tool.current_shot, tool.max_shot, (tool.max_shot - tool.current_shot)
+            ])
+        apply_styles_and_widths(ws, [20, 25, 15, 20, 15, 15, 15])
+        
+    elif jenis_laporan == 'riwayat_stok':
+        ws.title = "Riwayat Transaksi Stok"
+        headers = ["Waktu (WIB)", "Tipe", "Barang", "Jumlah", "Oleh", "Tujuan"]
+        ws.append(headers)
+        
+        query = RiwayatStok.query
+        # Note: Filtering stock history by tool process is complex, so we'll skip it for now.
+        # Add date filtering if needed in the future.
+        
+        for riwayat in query.order_by(RiwayatStok.timestamp.desc()).all():
+            wib_time = pytz.utc.localize(riwayat.timestamp).astimezone(pytz.timezone('Asia/Jakarta'))
+            ws.append([
+                wib_time.strftime('%Y-%m-%d %H:%M'), riwayat.tipe_transaksi, riwayat.suku_cadang.nama_barang,
+                riwayat.jumlah, riwayat.nama_pengambil, riwayat.tujuan or '-'
+            ])
+        apply_styles_and_widths(ws, [20, 15, 25, 10, 25, 15])
+
     output = io.BytesIO()
     wb.save(output)
     output.seek(0)
-    return send_file(output, as_attachment=True, download_name='laporan_riwayat_servis.xlsx')
+    return send_file(output, as_attachment=True, download_name=f'laporan_{jenis_laporan}.xlsx')
 
 if __name__ == '__main__':
     with app.app_context():

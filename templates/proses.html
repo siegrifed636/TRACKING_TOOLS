@@ -12,7 +12,8 @@
                 <tr>
                     <th>ID Tool</th>
                     <th>Tipe Tool</th>
-                    <th>Status</th>
+                    <th>Shot/Baut</th>
+                    <th>Max Shot</th>
                     <th>Shot Terpakai</th>
                     <th>Sisa Shot</th>
                     <th>Kondisi</th>
@@ -24,12 +25,15 @@
                 <tr>
                     <td><strong>{{ tool.id_tool }}</strong></td>
                     <td>{{ tool.tipe_tool }}</td>
-                    <td><span class="badge bg-{{ tool.performance_status.color }}">{{ tool.performance_status.status }}</span></td>
+                    <td>{{ tool.jumlah_shot_per_baut }}</td>
+                    <td>{{ tool.max_shot | int }}</td>
                     <td>{{ tool.current_shot | int }}</td>
                     <td>{{ (tool.max_shot - tool.current_shot) | int }}</td>
                     <td>
                         {% set percentage = (tool.current_shot / tool.max_shot * 100) | int %}
-                        <div class="progress" role="progressbar" title="{{ percentage }}%"><div class="progress-bar bg-{{ tool.performance_status.color }}" style="width: {{ percentage }}%"></div></div>
+                        <div class="progress" role="progressbar" title="{{ percentage }}%">
+                            <div class="progress-bar bg-{{ tool.performance_status.color }}" style="width: {{ percentage }}%"></div>
+                        </div>
                     </td>
                     {% if 'Leader' in current_user.role %}
                     <td>
